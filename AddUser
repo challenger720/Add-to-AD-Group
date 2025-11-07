@@ -1,0 +1,43 @@
+# Correct CSV path
+$csvPath = "C:\Temp\Users.csv"
+
+# AD group to check/add users to
+$groupName = "Sales"
+
+# Import the AD module
+Import-Module ActiveDirectory
+
+# Load usernames from CSV
+$users = Import-Csv -Path $csvPath
+
+foreach ($entry in $users) {
+    $username = $entry.Username.Trim()
+
+    if ([string]::IsNullOrWhiteSpace($username)) {
+        Write-Warning "Skipped: Blank username."
+        continue
+    }
+
+    # Get the user from AD
+    $user = Get-ADUser -Identity $username -ErrorAction SilentlyContinue
+
+    if ($user) {
+        # Check if already a group member
+        $isMember = Get-ADGroupMember -Identity $groupName -Recursive | Where-Object {
+            $_.DistinguishedName -eq $user.DistinguishedName
+        }
+
+        if (-not $isMember) {
+            try {
+                Add-ADGroupMember -Identity $groupName -Members $username
+                Write-Host "Added ${username} to ${groupName}."
+            } catch {
+                Write-Warning "Failed to add ${username} to ${groupName}: $($_.Exception.Message)"
+            }
+        } else {
+            Write-Host "${username} is already a member of ${groupName}."
+        }
+    } else {
+        Write-Warning "AD user not found: ${username}"
+    }
+}
